@@ -6,10 +6,12 @@ back to the arrow so the click target stays obvious.
 
 ## Install
 
-In the plugin page, **Add plugin**, type `dsh-tobottom-pulse`, then **Enable now**. Or from a shell:
+Installs straight from source — plain JavaScript, no build step and no npm package. In the plugin
+page, **Add plugin**, and give the repository `https://github.com/ChrisGanbare/dsh-tobottom-pulse`,
+then **Enable now**. Or from a shell:
 
 ```sh
-dsh plugin --profile <profile> add dsh-tobottom-pulse
+dsh plugin --profile <profile> add github:ChrisGanbare/dsh-tobottom-pulse
 ```
 
 A fresh client module generation needs one app restart the first time; a later update of the
