@@ -68,7 +68,8 @@ Rules to keep it that way:
   or breaks the loader/effect contract.
 - The reasoning behind the unusual choices (the IIFE, the fixed hit area, the DOM contract) is
   recorded in [`docs/DECISIONS.md`](docs/DECISIONS.md); what was actually measured, and what was
-  not, is in [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
+  not, is in [`docs/VERIFICATION.md`](docs/VERIFICATION.md); installation, the restart rule and
+  the market-entry process are in [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ## Limitations
 
