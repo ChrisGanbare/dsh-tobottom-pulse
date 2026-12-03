@@ -42,7 +42,8 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "docs"
   ],
   "publishConfig": {
     "registry": "https://registry.npmjs.org",

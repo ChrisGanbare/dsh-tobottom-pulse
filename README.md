@@ -66,9 +66,14 @@ Rules to keep it that way:
   literals; [`scripts/test-client.mjs`](scripts/test-client.mjs) loads the real file into a vm
   page and fails if it adds or replaces a page global, keeps a stale stylesheet across applies,
   or breaks the loader/effect contract.
+- The reasoning behind the unusual choices (the IIFE, the fixed hit area, the DOM contract) is
+  recorded in [`docs/DECISIONS.md`](docs/DECISIONS.md); what was actually measured, and what was
+  not, is in [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
 
 ## Limitations
 
+Verified on DeepSeek Harness 0.2.2-rc.5 (Windows desktop). `engines.dsh` claims `>=0.2.2-rc.5`;
+other versions are untested — see [`docs/VERIFICATION.md`](docs/VERIFICATION.md).
 
 - Depends on the shipped DOM: the `_toBottom` / `_toBottomSlot` class suffixes and the
   `data-chat-running` / `data-holding` attributes. A DSH release that renames them disables the
