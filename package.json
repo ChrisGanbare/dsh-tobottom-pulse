@@ -1,6 +1,6 @@
 {
   "name": "dsh-tobottom-pulse",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "OpenAI Codex-style running indicator for the chat scroll-to-bottom button: three waving dots while a session runs, arrow on hover.",
   "type": "module",
   "license": "MIT",
@@ -26,7 +26,8 @@
     "dsh": ">=0.2.2-rc.5"
   },
   "scripts": {
-    "check": "node scripts/check-global-leaks.mjs"
+    "check": "node scripts/check-global-leaks.mjs",
+    "test": "node scripts/test-client.mjs"
   },
   "exports": {
     ".": "./index.js",

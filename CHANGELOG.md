@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.2 — 2026-12-03
+
+- Fix: re-applying the module (hot reload, reinstall) now rewrites the stylesheet instead of
+  reusing the one already mounted. Before this, a changed sheet survived from the old build
+  until a full page reload.
+- Fix: loading without `window.__ModuleLoader__` no longer throws. A plain import or a test
+  harness now registers nothing instead of failing at evaluation time.
+- Add: `npm test` loads the real `client.js` into a vm page and asserts the registration shape,
+  the installed stylesheet, idempotent apply, `ctx.effect` disposal, the no-loader path, and
+  that the module adds or replaces no page global. The 1.0.0 `const CSS` shadow fails this suite.
+
 ## 1.0.1 — 2026-12-03
 
 - Fix: the stylesheet text is no longer held in a top-level `const CSS`. `client.js` is a classic

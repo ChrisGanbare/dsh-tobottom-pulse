@@ -135,9 +135,11 @@
           style = document.createElement('style');
           style.id = STYLE_ID;
           style.dataset.dshPlugin = PACKAGE;
-          style.textContent = STYLE_TEXT;
           document.head.appendChild(style);
         }
+        // A hot reload can re-run apply with a newer stylesheet while the old element is still
+        // mounted; reusing it without rewriting the text would keep the previous CSS forever.
+        if (style.textContent !== STYLE_TEXT) style.textContent = STYLE_TEXT;
         return () => { style?.remove(); };
       };
       if (typeof ctx.effect === 'function') ctx.effect(install);
@@ -145,10 +147,15 @@
     },
   };
 
-  window.__ModuleLoader__.load({
-    id: PACKAGE,
-    factory() {
-      return client;
-    },
-  });
+  // The Host evaluates this file as a classic script and provides the loader; a plain import
+  // (a test harness, a future bundler) simply has nothing to register with.
+  const loader = typeof window === 'undefined' ? undefined : window.__ModuleLoader__;
+  if (loader !== undefined && typeof loader.load === 'function') {
+    loader.load({
+      id: PACKAGE,
+      factory() {
+        return client;
+      },
+    });
+  }
 })();

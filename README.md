@@ -57,9 +57,11 @@ Rules to keep it that way:
 - Put every declaration inside the IIFE. No top-level `const`, `let`, `var`, `class`, or
   `function` — the IIFE is the only top-level construct allowed.
 - Keep the file dependency-free and build-free; it is installed straight from source.
-- Run `npm run check` before committing. [`scripts/check-global-leaks.mjs`](scripts/check-global-leaks.mjs)
+- Run `npm run check` and `npm test` before committing. [`scripts/check-global-leaks.mjs`](scripts/check-global-leaks.mjs)
   scans for brace-depth-0 declarations, skipping strings, comments, template literals and regex
-  literals.
+  literals; [`scripts/test-client.mjs`](scripts/test-client.mjs) loads the real file into a vm
+  page and fails if it adds or replaces a page global, keeps a stale stylesheet across applies,
+  or breaks the loader/effect contract.
 
 ## Limitations
 
