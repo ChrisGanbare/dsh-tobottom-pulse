@@ -6,8 +6,14 @@
  * the shipped control instead of replacing it:
  *
  *   - running  → the 34px circle widens to 42px and shows three dots (0/100/200ms waves)
- *   - hover    → it narrows back to 34px and the chevron returns, so the hit area keeps the
- *                wider width while only the visual pill shrinks (no hover flicker at the edge)
+ *   - hover    → the chevron comes back; the pill stays 42px
+ *
+ * Hover deliberately does NOT narrow the pill back to 34px. Narrowing would shrink the
+ * element's own hit area: a pointer resting in the outer 4px band would leave the button,
+ * end the hover, widen it again, and oscillate. Codex avoids that with a two-box control
+ * (fixed hit area, shrinking inner pill); a stylesheet cannot split hit area from painting
+ * without adding markup the plugin is not allowed to add. A stable 42px hit area beats an
+ * 8px-more-accurate silhouette.
  *
  * Running state comes from the DOM the Chat already publishes: the live running-status row
  * carries `data-chat-running`, and `data-holding` once the Session stopped. Class names come
@@ -20,12 +26,14 @@
   const PACKAGE = 'dsh-tobottom-pulse';
   const STYLE_ID = 'dsh-tobottom-pulse-style';
 
-  /** Any Chat frame that currently owns a floating to-bottom control. */
-  const FRAME = 'div:has(> div[class*="_toBottomSlot"])';
+  /** A Chat frame: the element holding the floating control as a direct child. */
+  const FRAME = 'div:has(> div[class*="_toBottomSlot"]):not([class*="_toBottomSlot"])';
+  /** The frame's own transcript root; the running row lives below it. */
+  const ROOT = 'div[class*="_root"]';
   /** Same frame while its transcript shows a live running row. */
-  const RUNNING = ':has([data-chat-running]:not([data-holding]))';
+  const RUNNING = `:has(> ${ROOT} [data-chat-running]:not([data-holding]))`;
   const SLOT = 'div[class*="_toBottomSlot"]';
-  const BUTTON = 'button[class*="_toBottom"]';
+  const BUTTON = 'button[class*="_toBottom"]:not([class*="_toBottomSlot"]):not(:disabled):not([aria-disabled="true"])';
 
   const ANY_BUTTON = `${FRAME} ${SLOT} ${BUTTON}`;
   const RUNNING_BUTTON = `${FRAME}${RUNNING} ${SLOT} ${BUTTON}`;
@@ -37,11 +45,6 @@
    */
   function dots(selector) {
     return `
-  ${selector} {
-    width: 42px;
-    gap: 4px;
-  }
-
   ${selector}::before,
   ${selector}::after {
     content: "";
@@ -53,8 +56,9 @@
     opacity: 0.7;
   }
 
-  /* The chevron box becomes the third dot; its glyph is hidden. */
-  ${selector} :is(svg, span) {
+  /* The chevron box becomes the middle dot; its glyph is hidden. :only-child keeps a future
+     second child (a badge, a counter) from being squashed into a dot. */
+  ${selector} > :is(svg, span):only-child {
     flex: none;
     width: 4px !important;
     height: 4px !important;
@@ -64,7 +68,7 @@
     overflow: hidden;
   }
 
-  ${selector} :is(svg, span) * {
+  ${selector} > :is(svg, span):only-child * {
     visibility: hidden;
   }
 
@@ -73,11 +77,11 @@
       animation: dsh-tobottom-wave 1s steps(3, end) infinite;
     }
 
-    ${selector}::after {
+    ${selector} > :is(svg, span):only-child {
       animation: dsh-tobottom-wave 1s steps(3, end) infinite 100ms;
     }
 
-    ${selector} :is(svg, span) {
+    ${selector}::after {
       animation: dsh-tobottom-wave 1s steps(3, end) infinite 200ms;
     }
   }
@@ -97,13 +101,27 @@
   }
 
   @supports selector(:has(*)) {
+    /* The host control declares no transition of its own; this one animates the idle↔running
+       width change and is the only transition this stylesheet sets. */
     ${ANY_BUTTON} {
       transition: width 120ms ease-out;
     }
 
-    /* Pointer devices reveal the chevron on hover, so the dots yield the hover state. */
+    /* Width stays 42px in every hover state: the hit area never shrinks under the pointer. */
+    ${RUNNING_BUTTON} {
+      width: 42px;
+      gap: 4px;
+    }
+
+    /* Pointer devices: the chevron takes over on hover, and keyboard focus gets the same
+       affordance so the control still reads as an action. */
     @media (hover: hover) {
-      ${dots(`${RUNNING_BUTTON}:not(:hover)`)}
+      ${dots(`${RUNNING_BUTTON}:not(:hover):not(:focus-visible)`)}
+
+      ${RUNNING_BUTTON}:focus-visible {
+        width: 42px;
+        gap: 4px;
+      }
     }
 
     /* Touch and pen: nothing can hover the control, so the dots stay. */
@@ -119,29 +137,55 @@
   }
   `;
 
+  /** Activations that currently hold the stylesheet; the last one out removes it. */
+  let activations = 0;
+  /** The stylesheet element this module owns; null until the first activation. */
+  let mounted = null;
+
   const client = {
     inject: [],
     apply(ctx) {
       if (typeof document === 'undefined') return;
-      // A classic script that declares a top-level `CSS` shadows the platform namespace for
-      // every later script in the page. This file never does (it is one IIFE), so a shadow
-      // found here is a neighbour's bug — say so once instead of failing silently later.
-      if (typeof CSS !== 'object' || typeof CSS.escape !== 'function') {
-        console.warn('[dsh-tobottom-pulse] the host CSS namespace is shadowed by another script');
-      }
-      const install = () => {
-        let style = document.getElementById(STYLE_ID);
-        if (style === null) {
-          style = document.createElement('style');
-          style.id = STYLE_ID;
-          style.dataset.dshPlugin = PACKAGE;
-          document.head.appendChild(style);
+      try {
+        // A classic script elsewhere can shadow the namespace this page relies on; report it
+        // once, but never let the diagnostic itself stop the stylesheet from installing.
+        if (typeof CSS !== 'object' || CSS === null || typeof CSS.escape !== 'function') {
+          console.warn('[dsh-tobottom-pulse] the host CSS namespace is shadowed by another script');
         }
-        // A hot reload can re-run apply with a newer stylesheet while the old element is still
-        // mounted; reusing it without rewriting the text would keep the previous CSS forever.
-        if (style.textContent !== STYLE_TEXT) style.textContent = STYLE_TEXT;
-        return () => { style?.remove(); };
+      } catch {
+        // Reading a TDZ binding throws; that is exactly the shadowed case.
+        console.warn('[dsh-tobottom-pulse] the host CSS namespace is unreadable');
+      }
+
+      const install = () => {
+        activations += 1;
+        if (mounted === null || mounted.isConnected !== true) {
+          const existing = document.getElementById(STYLE_ID);
+          // Adopt only the element this plugin wrote; a foreign node with the same id stays.
+          mounted = existing !== null && existing.dataset.dshPlugin === PACKAGE
+            ? existing
+            : document.createElement('style');
+          if (mounted.dataset.dshPlugin !== PACKAGE) {
+            mounted.id = STYLE_ID;
+            mounted.dataset.dshPlugin = PACKAGE;
+            document.head.appendChild(mounted);
+          }
+        }
+        // A reload can re-run apply with a newer stylesheet while the old element is mounted.
+        if (mounted.textContent !== STYLE_TEXT) mounted.textContent = STYLE_TEXT;
+
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          activations = Math.max(0, activations - 1);
+          if (activations === 0) {
+            mounted.remove();
+            mounted = null;
+          }
+        };
       };
+
       if (typeof ctx.effect === 'function') ctx.effect(install);
       else install();
     },

@@ -1,18 +1,22 @@
 #!/usr/bin/env node
 /*
- * Guards the rule this plugin learned the hard way: `client.js` is evaluated as a CLASSIC
- * script in the page's global scope, so any top-level `const` / `let` / `var` / `class` /
- * `function` leaks into the global lexical environment and can shadow a platform name for
- * every other script on the page. A top-level `const CSS` did exactly that: it replaced the
- * host's `CSS.escape` namespace and broke a third-party skin.
+ * Structure gate for `client.js`.
  *
- * So the implementation lives inside one IIFE, and this check fails if a declaration ever
- * reappears at brace depth 0.
+ * The Host evaluates this file as a CLASSIC script in the page's global scope. Anything the
+ * file declares at the top level lands in the global lexical environment; a former top-level
+ * `const CSS` replaced the platform namespace and broke unrelated scripts on the page.
  *
- * Scanner notes: strings, comments and template literals are skipped, `${...}` inside a
- * template is treated as code again, and regex literals are recognised by the usual
- * expression-position heuristic. It is a lexical check, not a parser — it exists to catch a
- * regression, not to accept arbitrary JavaScript.
+ * A declaration scan cannot settle that: `{ var CSS = 1 }` leaks through a block, ASI can put
+ * a declaration after an operator, CR-only comments and HTML-style comments confuse a line
+ * scanner, and regex literals confuse brace counting. So this gate takes the strongest shape
+ * the history allows instead of trying to enumerate leaks:
+ *
+ *     [;] (function () { … }) (); [;]
+ *
+ * The whole file must be one immediate call and nothing else. Any statement before or after it
+ * fails, so `var` in a block, a stray `const`, an unclosed IIFE and a swallowed comment all
+ * fail closed. Strings, template literals, regex literals and comments are blanked first, so
+ * braces inside the stylesheet cannot unbalance the shape.
  *
  * Usage: node scripts/check-global-leaks.mjs [file]
  */
@@ -24,103 +28,123 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const target = process.argv[2] === undefined ? join(root, 'client.js') : resolve(process.argv[2]);
 const source = readFileSync(target, 'utf8');
 
-/** Declarations that always leak when they appear at the top level. */
-const ALWAYS = new Set(['const', 'let', 'var']);
-/** Keywords that are a leak only when used as a statement, not as an expression. */
-const STATEMENT_ONLY = new Set(['class', 'function']);
-/** A previous significant character that means `class`/`function` starts an expression. */
-const EXPRESSION_AFTER = new Set(['(', '=', ',', ':', '>', '?', '[', '!', '&', '|', '+', '-', '*', '/', '%', '~']);
-/** A previous significant character after which `/` starts a regex rather than a division. */
-const REGEX_AFTER = new Set([undefined, '(', ',', '=', ':', ';', '{', '}', '[', '!', '&', '|', '?', '+', '-', '*', '%', '<', '>', '~']);
+/** `/` starts a regex literal after these; after an identifier or `)` it is division. */
+const REGEX_AFTER = new Set([undefined, '(', ',', '=', ':', ';', '{', '}', '[', '!', '&', '|', '?', '+', '-', '*', '%', '<', '>', '~', '^']);
+/** Characters kept from the source; everything inside literals and comments becomes a space. */
+const blank = (text) => ' '.repeat(text.length);
 
-const lineOf = (index) => source.slice(0, index).split('\n').length;
-const columnOf = (index) => index - source.lastIndexOf('\n', index - 1);
+/**
+ * Replace every literal and comment with spaces, keeping code characters in place.
+ * @param text - the file contents.
+ * @returns the code skeleton, same length as the input.
+ */
+function skeletonOf(text) {
+  const out = [];
+  const frames = [{ kind: 'code', depth: 0 }];
+  let previous;
+  let i = 0;
 
-const violations = [];
-const frames = [{ kind: 'code', depth: 0 }];
-let previous = null;
+  while (i < text.length) {
+    const frame = frames[frames.length - 1];
+    const ch = text[i];
 
-for (let i = 0; i < source.length;) {
-  const frame = frames[frames.length - 1];
-  const ch = source[i];
-
-  if (frame.kind === 'template') {
-    if (ch === '\\') { i += 2; continue; }
-    if (ch === '`') { frames.pop(); i += 1; previous = '`'; continue; }
-    if (ch === '$' && source[i + 1] === '{') { frames.push({ kind: 'code', depth: 0 }); i += 2; previous = '{'; continue; }
-    i += 1; continue;
-  }
-
-  if (ch === '\n' || ch === '\r' || ch === ' ' || ch === '\t') { i += 1; continue; }
-
-  if (ch === '/' && source[i + 1] === '/') {
-    while (i < source.length && source[i] !== '\n') i += 1;
-    continue;
-  }
-  if (ch === '/' && source[i + 1] === '*') {
-    i += 2;
-    while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i += 1;
-    i += 2;
-    continue;
-  }
-  if (ch === '/' && REGEX_AFTER.has(previous)) {
-    i += 1;
-    let inClass = false;
-    while (i < source.length) {
-      const c = source[i];
-      if (c === '\\') { i += 2; continue; }
-      if (c === '\n') break;
-      if (c === '[') inClass = true;
-      else if (c === ']') inClass = false;
-      else if (c === '/' && !inClass) { i += 1; break; }
+    if (frame.kind === 'template') {
+      if (ch === '\\') { out.push('  '); i += 2; continue; }
+      if (ch === '`') { frames.pop(); out.push(' '); i += 1; previous = '`'; continue; }
+      if (ch === '$' && text[i + 1] === '{') { frames.push({ kind: 'code', depth: 0 }); out.push('  '); i += 2; previous = '{'; continue; }
+      out.push(' ');
       i += 1;
+      continue;
     }
-    previous = '/';
-    continue;
-  }
-  if (ch === "'" || ch === '"' || ch === '`') {
-    const quote = ch;
-    i += 1;
-    while (i < source.length && source[i] !== quote) {
-      if (source[i] === '\\') i += 1;
+
+    if (ch === '/' && text[i + 1] === '/') {
+      let end = i;
+      while (end < text.length) {
+        // A classic script also ends a line comment at CR and at the Unicode line separators.
+        if (text[end] === '\n' || text[end] === '\r' || text[end] === '\u2028' || text[end] === '\u2029') break;
+        end += 1;
+      }
+      out.push(blank(text.slice(i, end)));
+      i = end;
+      continue;
+    }
+    if (ch === '/' && text[i + 1] === '*') {
+      let end = i + 2;
+      while (end < text.length && !(text[end] === '*' && text[end + 1] === '/')) end += 1;
+      end = Math.min(text.length, end + 2);
+      out.push(blank(text.slice(i, end)));
+      i = end;
+      continue;
+    }
+    if (ch === '<' && text.startsWith('<!--', i)) {
+      // HTML-like comment, allowed in classic scripts.
+      let end = i;
+      while (end < text.length && text[end] !== '\n' && text[end] !== '\r') end += 1;
+      out.push(blank(text.slice(i, end)));
+      i = end;
+      continue;
+    }
+    if (ch === '/' && REGEX_AFTER.has(previous)) {
+      let end = i + 1;
+      let inClass = false;
+      while (end < text.length) {
+        const c = text[end];
+        if (c === '\\') { end += 2; continue; }
+        if (c === '\n' || c === '\r') break;
+        if (c === '[') inClass = true;
+        else if (c === ']') inClass = false;
+        else if (c === '/' && !inClass) { end += 1; break; }
+        end += 1;
+      }
+      out.push(blank(text.slice(i, end)));
+      i = end;
+      previous = '/';
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      let end = i + 1;
+      while (end < text.length && text[end] !== ch) {
+        if (text[end] === '\\') end += 1;
+        if (text[end] === '\n' || text[end] === '\r') break;
+        end += 1;
+      }
+      end = Math.min(text.length, end + 1);
+      out.push(blank(text.slice(i, end)));
+      i = end;
+      previous = ch;
+      continue;
+    }
+    if (ch === '`') {
+      frames.push({ kind: 'template' });
+      out.push(' ');
       i += 1;
+      continue;
     }
+
+    if (ch === '{') frame.depth += 1;
+    else if (ch === '}') {
+      if (frame.depth === 0 && frames.length > 1) frames.pop();
+      else frame.depth -= 1;
+    }
+
+    out.push(ch);
+    previous = ch;
     i += 1;
-    previous = quote;
-    continue;
-  }
-  if (ch === '{') { frame.depth += 1; previous = '{'; i += 1; continue; }
-  if (ch === '}') {
-    if (frame.depth === 0 && frames.length > 1) { frames.pop(); i += 1; previous = '}'; continue; }
-    frame.depth -= 1; previous = '}'; i += 1; continue;
-  }
-  if (/[A-Za-z_$]/.test(ch)) {
-    let end = i;
-    while (end < source.length && /[A-Za-z0-9_$]/.test(source[end])) end += 1;
-    const word = source.slice(i, end);
-    const topLevel = frames.length === 1 && frame.depth === 0;
-    const leaks = ALWAYS.has(word)
-      || (topLevel && STATEMENT_ONLY.has(word) && !EXPRESSION_AFTER.has(previous));
-    if (topLevel && leaks) {
-      violations.push({ word, line: lineOf(i), column: columnOf(i) });
-    }
-    previous = word[word.length - 1];
-    i = end;
-    continue;
   }
 
-  previous = ch;
-  i += 1;
+  return out.join('');
 }
 
-if (violations.length === 0) {
-  console.log(`ok: no top-level declarations in ${target}`);
+const code = skeletonOf(source).replace(/\s+/g, '');
+const shape = /^;?\(function\(\)\{[\s\S]*\}\)\(\);?$/.exec(code);
+
+if (shape !== null) {
+  console.log(`ok: ${target} is exactly one strict-mode IIFE call`);
   process.exit(0);
 }
 
-console.error(`client.js must stay inside its IIFE; found ${violations.length} top-level declaration(s):`);
-for (const { word, line, column } of violations) {
-  console.error(`  ${target}:${line}:${column}  ${word} ...`);
-}
-console.error('Wrap the implementation in the existing IIFE instead of adding a global declaration.');
+console.error(`${target} must be exactly one IIFE call: [;] (function () { … })(); [;]`);
+console.error('Anything else at the top level reaches the page\'s global lexical environment.');
+console.error(`  starts: ${code.slice(0, 60)}`);
+console.error(`  ends:   ${code.slice(-60)}`);
 process.exit(1);

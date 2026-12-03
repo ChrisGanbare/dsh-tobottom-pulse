@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.3 — 2026-12-03
+
+- Fix: the running pill no longer narrows on hover. Narrowing changed the button's own hit
+  area, so a pointer resting in the outer band could leave the control, cancel the hover and
+  widen it again — an oscillation. The pill now stays 42 px and only its content changes.
+  Codex gets away with narrowing because it uses a two-box control; a stylesheet cannot split
+  hit area from painting without adding markup this plugin must not add.
+- Fix: two activations share one stylesheet and the last disposer removes it; an earlier
+  disposer can no longer strip CSS a live activation still needs, and a foreign node that
+  happens to carry the stylesheet id is never adopted, rewritten or deleted.
+- Fix: the middle dot now runs on the 100 ms phase and the trailing dot on 200 ms.
+- Fix: disabled buttons keep their shipped appearance, and the icon is only restyled when it
+  is the button's only child, so a future badge cannot be squashed into a dot.
+- Fix: the CSS-namespace diagnostic can no longer throw before the stylesheet installs.
+- Change: `npm run check` is now a structure gate — the file must be exactly one IIFE call —
+  instead of a declaration scan that a block-scoped `var`, an ASI continuation, a regex
+  literal, a CR-only comment or an HTML-style comment could each slip past.
+- Add: `.github/workflows/verify.yml` runs the gate and the test suite on every push.
+
 ## 1.0.2 — 2026-12-03
 
 - Fix: re-applying the module (hot reload, reinstall) now rewrites the stylesheet instead of

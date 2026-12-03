@@ -34,7 +34,11 @@ No request, no session data, no DOM structure of its own.
 ## Behavior
 
 - Running, pointer away: 42 px pill, three 4 px dots, 1 s wave, 100 ms phase shift.
-- Running, hover: narrows to the 34 px circle and shows the chevron again.
+- Running, hover: the chevron returns; the pill stays 42 px. Narrowing it would shrink the
+  button's own hit area, and a pointer in the outer band would then leave the control, cancel
+  the hover and widen it again — an oscillation. Codex avoids that with a two-box control
+  (fixed hit area, shrinking inner pill); a stylesheet cannot split the two without adding
+  markup this plugin is not allowed to add.
 - Not running: unchanged shipped control.
 - `prefers-reduced-motion: reduce`: dots visible but still, no width transition.
 - Touch and pen (`hover: none`): the dots stay, since nothing can hover the control.
@@ -69,5 +73,10 @@ Rules to keep it that way:
 - Depends on the shipped DOM: the `_toBottom` / `_toBottomSlot` class suffixes and the
   `data-chat-running` / `data-holding` attributes. A DSH release that renames them disables the
   effect silently; the button itself keeps working.
+- Chat views nested inside each other cannot be told apart by CSS: an outer frame that contains
+  a running inner chat will match the inner chat's running row too. The shipped layouts are
+  siblings, so this stays theoretical until a Chat is rendered inside another Chat.
+- A running row that the host hides with `display: none` still counts: CSS cannot query a
+  computed display value, so the dots follow the published attribute, not the pixels.
 - Style-only; it cannot add the three dots next to other elements or move the control.
 - Turning the bundle off removes the stylesheet immediately.

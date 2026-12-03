@@ -1,0 +1,19 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Zero dependencies: both scripts run straight from the checkout.
+      - name: Structure gate (classic-script globals)
+        run: node scripts/check-global-leaks.mjs
+      - name: Behaviour tests (vm page)
+        run: node scripts/test-client.mjs
