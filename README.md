@@ -39,7 +39,30 @@ No request, no session data, no DOM structure of its own.
 - `prefers-reduced-motion: reduce`: dots visible but still, no width transition.
 - Touch and pen (`hover: none`): the dots stay, since nothing can hover the control.
 
+## Development notes
+
+`client.js` is loaded through `window.__ModuleLoader__.load(...)` and evaluated as a **classic
+script in the page's global scope** — not as a module, and with no scope isolation. A `const` at
+the top level therefore lands in the global lexical environment and shadows that name for every
+other script on the page.
+
+That is not hypothetical: 1.0.0 declared `const CSS` for the stylesheet text, which replaced the
+platform's `CSS.escape` / `CSS.supports` namespace for the whole page and broke a third-party
+skin (`CSS.escape is not a function`, thousands of times per minute). 1.0.1 wraps the whole
+implementation in one IIFE, so nothing but `window.__ModuleLoader__.load(...)` is evaluated at
+the top level.
+
+Rules to keep it that way:
+
+- Put every declaration inside the IIFE. No top-level `const`, `let`, `var`, `class`, or
+  `function` — the IIFE is the only top-level construct allowed.
+- Keep the file dependency-free and build-free; it is installed straight from source.
+- Run `npm run check` before committing. [`scripts/check-global-leaks.mjs`](scripts/check-global-leaks.mjs)
+  scans for brace-depth-0 declarations, skipping strings, comments, template literals and regex
+  literals.
+
 ## Limitations
+
 
 - Depends on the shipped DOM: the `_toBottom` / `_toBottomSlot` class suffixes and the
   `data-chat-running` / `data-holding` attributes. A DSH release that renames them disables the
