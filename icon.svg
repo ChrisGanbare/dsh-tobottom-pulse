@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Scroll-to-latest ticker">
+  <rect x="3" y="22" width="58" height="24" rx="12" fill="#1f6fb2"/>
+  <circle cx="23" cy="34" r="3" fill="#ffffff"/>
+  <circle cx="32" cy="34" r="3" fill="#ffffff" opacity="0.66"/>
+  <circle cx="41" cy="34" r="3" fill="#ffffff" opacity="0.4"/>
+</svg>

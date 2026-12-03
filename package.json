@@ -1,0 +1,56 @@
+{
+  "name": "dsh-tobottom-pulse",
+  "version": "1.0.0",
+  "description": "OpenAI Codex-style running indicator for the chat scroll-to-bottom button: three waving dots while a session runs, arrow on hover.",
+  "type": "module",
+  "license": "MIT",
+  "author": "ChrisGanbare",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "dsh-plugin",
+    "cordis",
+    "chat-ui",
+    "scroll-to-bottom",
+    "client-plugin"
+  ],
+  "homepage": "https://github.com/ChrisGanbare/dsh-tobottom-pulse#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChrisGanbare/dsh-tobottom-pulse.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ChrisGanbare/dsh-tobottom-pulse/issues"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}

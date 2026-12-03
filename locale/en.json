@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Scroll-to-latest ticker",
+    "description": "While a session is running, the floating scroll-to-bottom button in Chat widens into three dots that wave at the cadence used by OpenAI Codex; hovering narrows it back to the arrow. Appearance only: it requests nothing, reads no session data, and adds no DOM. Turning the bundle off restores the plain arrow immediately."
+  }
+}
