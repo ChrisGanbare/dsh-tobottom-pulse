@@ -4,6 +4,17 @@ Gives the chat's floating scroll-to-bottom button a running state that matches O
 while the session runs, the circle widens into a pill of three waving dots; hovering narrows it
 back to the arrow so the click target stays obvious.
 
+## Install
+
+In the plugin page, **Add plugin**, type `dsh-tobottom-pulse`, then **Enable now**. Or from a shell:
+
+```sh
+dsh plugin --profile <profile> add dsh-tobottom-pulse
+```
+
+A fresh client module generation needs one app restart the first time; a later update of the
+same bundle reloads on its own.
+
 ## How it works
 
 The bundle ships no UI of its own. Its Client module injects one stylesheet and targets the
